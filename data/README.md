@@ -1,81 +1,74 @@
 # Dados
 
-Este diretório contém os conjuntos de dados utilizados no projeto "Predição Espaço-Temporal de Estelionatos e Fraudes Digitais: um Estudo de Caso no Espírito Santo".
+Este diretório contém os conjuntos de dados utilizados no projeto "Predição Espaço-Temporal de Estelionatos e Fraudes: um Estudo de Caso no Espírito Santo".
 
-##Justificativa de escolha dos datasets
+## Justificativa da escolha dos datasets
 
-SESP/ES: escolhido por fornecer dados oficiais de ocorrências de estelionato e fraude em nível municipal, com informação temporal suficiente para análises espaço-temporais e compatibilidade direta com o problema de pesquisa.
+**SESP/ES:** fornece dados oficiais de ocorrências de estelionato e fraude em nível municipal, com informação temporal suficiente para análises espaço-temporais e compatibilidade direta com o problema de pesquisa.
 
-IBGE: escolhido por ser a fonte oficial de população municipal brasileira, permitindo normalizar as ocorrências absolutas e calcular taxas por 100 mil habitantes, reduzindo distorções causadas pelas diferenças populacionais entre municípios.
+**IBGE:** é a fonte oficial de população municipal brasileira, permitindo normalizar as ocorrências absolutas e calcular taxas por 100 mil habitantes, reduzindo distorções causadas pelas diferenças populacionais entre municípios. O IBGE também fornece a malha municipal usada nos mapas da aplicação.
 
 Outros datasets avaliados possuíam granularidade insuficiente, ausência de dados municipais ou incompatibilidade temporal.
 
 ## Estrutura
 
-- `raw/`: dados originais obtidos das fontes oficiais, sem alterações.
-- `processed/`: dados resultantes das etapas de limpeza, integração
-  e transformação.
----
+```text
+data/
+├── raw/          dados originais das fontes oficiais, sem alterações
+├── processed/    dados limpos, integrados e o painel de modelagem (ver processed/README.md)
+└── geo/          malha municipal do Espírito Santo (GeoJSON)
+```
 
-### SESP/ES - Ocorrências de Estelionato e Fraude
-
-Os dados criminais utilizados como base principal do projeto são disponibilizados pela **Secretaria de Estado da Segurança Pública e Defesa Social do Espírito Santo (SESP/ES)**, por meio do Portal de Dados Abertos do Governo do Estado do Espírito Santo.
-
-O conjunto de dados contém registros de ocorrências relacionadas a **Estelionato e Fraude**, com dados disponíveis a partir de 2023.
-
-**Fonte:** SESP/ES — Portal de Dados Abertos do Espírito Santo  
-**Dataset:** Estelionato e Fraude  
-**Formato:** CSV  
-**Período disponível:** a partir de 2023  
-**Página oficial:**  
-https://dados.es.gov.br/dataset/estelionato-fraude
-
-Esses dados constituem a principal fonte para a análise temporal e espacial das ocorrências de estelionato e fraude neste projeto.
-
-| Ano | Arquivo | Fonte |
-|---|---|---|
-| 2023-2024 | estelionato-e-fraude.csv | SESP/ES |
-| 2025 | estelionato-e-fraude-2025.csv | SESP/ES |
+Os arquivos de `raw/` não devem ser modificados diretamente. As fontes e datas de acesso de cada arquivo estão nos arquivos `SOURCES` de cada pasta.
 
 ---
 
-## IBGE — Estimativas da População
+## SESP/ES — Ocorrências de Estelionato e Fraude
+
+**Instituição:** Secretaria de Estado da Segurança Pública e Defesa Social do Espírito Santo (SESP/ES)
+**Fonte:** Portal de Dados Abertos do Governo do Estado do Espírito Santo
+**Dataset:** Estelionato e Fraude
+**Formato:** CSV
+**Período utilizado:** janeiro de 2023 a dezembro de 2025
+**Página oficial:** https://dados.es.gov.br/dataset/estelionato-fraude
+
+| Período | Arquivo (`raw/sesp-es/estelionato-fraude/`) |
+|---|---|
+| 2023–2024 | `estelionato-e-fraude.csv` |
+| 2025 | `estelionato-e-fraude-2025.csv` |
+
+---
+
+## IBGE — População municipal
 
 **Instituição:** Instituto Brasileiro de Geografia e Estatística (IBGE)
+**Granularidade:** município, anual
 
-**Fonte:** Estimativas da População
+Arquivos coletados em `raw/ibge/populacao/`:
 
-**Página oficial:**
-https://www.ibge.gov.br/estatisticas/sociais/populacao/9103-estimativas-de-populacao.html
-https://www.ibge.gov.br/estatisticas/sociais/populacao/37734-relacao-da-populacao-dos-municipios-para-publicacao-no-tcu.html
-https://www.ibge.gov.br/estatisticas/sociais/populacao/22827-censo-demografico-2022.html
+| Ano | Arquivo | Fonte | Usado no modelo |
+|---|---|---|---|
+| 2018 | `estimativa_populacao_2018.xls` | Estimativas da População | Não |
+| 2019 | `estimativa_populacao_2019.xls` | Estimativas da População | Não |
+| 2021 | `estimativa_populacao_2021.xls` | Estimativas da População | Não |
+| 2022 | `populacao_censo_2022.xls` | Censo Demográfico 2022 | Não |
+| 2023 | `populacao_tcu_2023.xls` | Relação da População dos Municípios para o TCU | Sim |
+| 2024 | `estimativa_populacao_2024.xls` | Estimativas da População | Sim |
+| 2025 | `estimativa_populacao_2025.xls` | Estimativas da População | Sim |
 
-**Granularidade espacial:** Município
+Apenas os anos de 2023 a 2025, que coincidem com o período das ocorrências, são usados no cálculo das taxas. Para 2023 foi usada a Relação da População dos Municípios para o TCU, que tem metodologia diferente das estimativas anuais. Os anos anteriores foram coletados na fase exploratória e mantidos como registro.
 
-**Granularidade temporal:** Anual
-
-**Utilização prevista:**
-Os dados populacionais serão utilizados para normalização das ocorrências criminais, incluindo o cálculo da taxa de estelionatos por 100 mil habitantes.
-
-### Arquivos coletados
-
-| Ano | Arquivo | Fonte |
-|---|---|---|
-| 2018 | estimativa_populacao_2018.xls | Estimativa IBGE |
-| 2019 | estimativa_populacao_2019.xls | Estimativa IBGE |
-| 2020 | estimativa_populacao_2020.xls | Estimativa IBGE |
-| 2021 | estimativa_populacao_2021.xls | Estimativa IBGE |
-| 2022 | populacao_censo_2022.xlsx | Censo Demográfico 2022 |
-| 2023 | populacao_tcu_2023.xlsx | População dos Municípios / TCU |
-| 2024 | estimativa_populacao_2024.xlsx | Estimativa IBGE |
-| 2025 | estimativa_populacao_2025.xlsx | Estimativa IBGE |
-
-### Observações
-
-Os arquivos presentes em `raw/` correspondem aos dados originais obtidos das fontes oficiais e não devem ser modificados diretamente.
-
-Os anos de 2022 e 2023 possuem fonte/metodologia distinta das estimativas populacionais anuais tradicionais e serão analisados e documentados durante a etapa de preparação dos dados.
+Páginas oficiais:
+- https://www.ibge.gov.br/estatisticas/sociais/populacao/9103-estimativas-de-populacao.html
+- https://www.ibge.gov.br/estatisticas/sociais/populacao/37734-relacao-da-populacao-dos-municipios-para-publicacao-no-tcu.html
+- https://www.ibge.gov.br/estatisticas/sociais/populacao/22827-censo-demografico-2022.html
 
 ---
 
+## IBGE — Malha municipal
 
+Arquivo `geo/municipios-es.json`, obtido da API de Malhas Geográficas do IBGE (versão 3), com os 78 municípios do Espírito Santo em qualidade intermediária. Cada município é identificado pelo código IBGE de 7 dígitos (campo `codarea`).
+
+**Origem:** https://servicodados.ibge.gov.br/api/v3/malhas/estados/32?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=municipio
+**Documentação:** https://servicodados.ibge.gov.br/api/docs/malhas?versao=3
+**Data de acesso:** 30/11/2026
