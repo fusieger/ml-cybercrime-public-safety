@@ -4,6 +4,7 @@ import sys
 
 import joblib
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 
 
@@ -33,11 +34,15 @@ from src.predicao import (  # noqa: E402
     formatar_numero,
     nome_mes,
     prever_linha as prever_com_modelo,
+    prever_proximo_mes,
 )
+from src.mapa import CORES_CLASSES, carregar_poligonos, montar_dados_mapa  # noqa: E402
 
 DATA_PATH = PROJECT_ROOT / "data" / "processed" / "modelagem" / "painel_municipal_mensal.csv"
 MODEL_PATH = PROJECT_ROOT / "models" / "random_forest.joblib"
 FEATURES_PATH = PROJECT_ROOT / "models" / "features_modelo.json"
+GEOJSON_PATH = PROJECT_ROOT / "data" / "geo" / "municipios-es.json"
+POPULACAO_PATH = PROJECT_ROOT / "data" / "processed" / "ibge" / "populacao" / "populacao-es-clean.csv"
 
 
 # ============================================================
@@ -110,6 +115,71 @@ def prever_linha(linha):
     return prever_com_modelo(modelo, linha, features_modelo)
 
 
+@st.cache_data
+def calcular_previsoes_proximo_mes():
+    return prever_proximo_mes(modelo, df, features_modelo)
+
+
+@st.cache_data
+def carregar_malha():
+    if not GEOJSON_PATH.exists():
+        return None
+    return carregar_poligonos(GEOJSON_PATH, POPULACAO_PATH)
+
+
+def desenhar_mapa(valores, rotulo):
+    """Mapa coroplético dos municípios, com 5 classes (quintis) em escala azul."""
+    poligonos = carregar_malha()
+
+    if poligonos is None or poligonos.empty:
+        st.info(
+            "Mapa indisponível: a malha municipal do IBGE não foi encontrada "
+            "em data/geo/municipios-es.json."
+        )
+        return
+
+    dados, limites = montar_dados_mapa(poligonos, valores, formatar_numero)
+
+    camada = pdk.Layer(
+        "PolygonLayer",
+        data=dados,
+        get_polygon="poligono",
+        get_fill_color="cor",
+        get_line_color=[255, 255, 255],
+        line_width_min_pixels=0.5,
+        stroked=True,
+        filled=True,
+        pickable=True,
+        auto_highlight=True,
+    )
+
+    st.pydeck_chart(
+        pdk.Deck(
+            layers=[camada],
+            initial_view_state=pdk.ViewState(latitude=-19.6, longitude=-40.6, zoom=6.3),
+            map_style=None,
+            tooltip={"html": f"<b>{{municipio}}</b><br/>{rotulo}: {{valor_formatado}}"},
+        )
+    )
+
+    itens = []
+    for i, cor in enumerate(CORES_CLASSES[: len(limites) - 1]):
+        faixa = f"{formatar_numero(limites[i])} a {formatar_numero(limites[i + 1])}"
+        itens.append(
+            f'<span style="display:inline-block;width:14px;height:14px;'
+            f'background:{cor};border-radius:3px;vertical-align:middle;'
+            f'margin:0 4px 0 12px"></span>{faixa}'
+        )
+    st.markdown(
+        f'<div style="font-size:0.85rem">{rotulo}:{"".join(itens)}</div>',
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Cada cor reúne cerca de um quinto dos municípios, do menor para o maior valor. "
+        "Passe o cursor sobre um município para ver o valor."
+    )
+
+
 # ============================================================
 # CABEÇALHO
 # ============================================================
@@ -153,9 +223,11 @@ with st.expander("Como interpretar os principais indicadores?"):
         observada, sem considerar se o modelo estimou acima ou abaixo do valor
         real.
 
-        **Média móvel de 3 meses:** média das taxas dos três meses anteriores.
-        Ela ajuda a visualizar a tendência da série, suavizando oscilações
-        mensais, mas não substitui os valores observados.
+        **Média móvel de 3 meses:** nos gráficos, é a média do mês e dos dois
+        meses anteriores, usada para suavizar oscilações mensais sem substituir
+        os valores observados. Como característica do modelo, é calculada apenas
+        com os três meses anteriores ao mês estimado, para que o valor do próprio
+        mês não seja usado na previsão.
         """
     )
 
@@ -164,11 +236,17 @@ with st.expander("Como interpretar os principais indicadores?"):
 # NAVEGAÇÃO
 # ============================================================
 
-aba_geral, aba_municipio, aba_predicoes = st.tabs(
+previsoes_proximo_mes = calcular_previsoes_proximo_mes()
+ANO_PROXIMO = int(previsoes_proximo_mes["ano"].iloc[0])
+MES_PROXIMO = int(previsoes_proximo_mes["mes"].iloc[0])
+PERIODO_PROXIMO = f"{nome_mes(MES_PROXIMO).lower()}/{ANO_PROXIMO}"
+
+aba_geral, aba_municipio, aba_predicoes, aba_proximo = st.tabs(
     [
         "Visão Geral",
         "Análise por Município",
-        "Predições"
+        "Predições",
+        f"Previsão {PERIODO_PROXIMO}"
     ]
 )
 
@@ -284,6 +362,13 @@ with aba_geral:
     st.caption(
         "O ranking utiliza taxas normalizadas por população. "
         "Taxas elevadas não significam, isoladamente, maior risco individual."
+    )
+
+    st.subheader("Mapa da taxa média por município (2023 a 2025)")
+
+    desenhar_mapa(
+        df.groupby("municipio")["taxa_100k_total"].mean(),
+        "Taxa média / 100 mil"
     )
 
 
@@ -603,6 +688,84 @@ with aba_predicoes:
     st.caption(
         "O ranking compara taxas previstas normalizadas por população. "
         "Ele não representa probabilidade individual de sofrer fraude."
+    )
+
+
+# ============================================================
+# ABA 4 - PREVISÃO DO PRÓXIMO MÊS
+# ============================================================
+
+with aba_proximo:
+
+    st.write(
+        f"Estimativa da taxa de ocorrências por 100 mil habitantes para "
+        f"{PERIODO_PROXIMO}, mês seguinte ao último período disponível na base. "
+        "As características são calculadas a partir dos últimos meses "
+        "observados de cada município, com as mesmas regras do treinamento."
+    )
+
+    st.info(
+        "Diferentemente da aba Predições, ainda não existe valor observado "
+        "para este mês, portanto não é possível medir o erro da estimativa. "
+        "Como a estimativa populacional do novo ano ainda não está disponível, "
+        "é utilizada a população mais recente de cada município."
+    )
+
+    municipio_proximo = st.selectbox(
+        "Município",
+        sorted(previsoes_proximo_mes["municipio"].tolist()),
+        key="municipio_proximo_mes"
+    )
+
+    linha_proximo = previsoes_proximo_mes.set_index("municipio").loc[municipio_proximo]
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        f"Taxa prevista ({PERIODO_PROXIMO})",
+        formatar_numero(linha_proximo["taxa_prevista"])
+    )
+
+    col2.metric(
+        "Taxa do último mês observado",
+        formatar_numero(linha_proximo["taxa_lag_1"])
+    )
+
+    col3.metric(
+        "Média dos últimos 6 meses",
+        formatar_numero(linha_proximo["media_movel_6m"])
+    )
+
+    st.subheader(f"Mapa da taxa prevista para {PERIODO_PROXIMO}")
+
+    desenhar_mapa(
+        previsoes_proximo_mes.set_index("municipio")["taxa_prevista"],
+        "Taxa prevista / 100 mil"
+    )
+
+    st.subheader("Municípios com maiores taxas previstas")
+
+    ranking_proximo = (
+        previsoes_proximo_mes[["municipio", "taxa_prevista"]]
+        .sort_values("taxa_prevista", ascending=False)
+        .head(10)
+    )
+
+    st.dataframe(
+        ranking_proximo.rename(
+            columns={
+                "municipio": "Município",
+                "taxa_prevista": "Taxa prevista / 100 mil"
+            }
+        ),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.caption(
+        "As estimativas refletem o comportamento recente de cada município, "
+        "incluindo a redução de registros observada no fim de 2025. "
+        "Elas não representam probabilidade individual de sofrer fraude."
     )
 
 
