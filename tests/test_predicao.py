@@ -2,7 +2,14 @@
 
 import pandas as pd
 
-from src.predicao import formatar_numero, nome_mes, preparar_entrada_modelo
+from src.predicao import (
+    formatar_numero,
+    montar_entradas_proximo_mes,
+    nome_mes,
+    preparar_entrada_modelo,
+    prever_proximo_mes,
+    proximo_periodo,
+)
 
 
 def linha_exemplo(municipio):
@@ -53,3 +60,28 @@ def test_municipio_de_referencia_fica_com_todas_as_colunas_zeradas(features):
     entrada = preparar_entrada_modelo(linha_exemplo("AFONSO CLAUDIO"), features)
     colunas_municipio = [c for c in features if c.startswith("municipio_")]
     assert entrada.loc[0, colunas_municipio].sum() == 0.0
+
+
+def test_proximo_periodo():
+    assert proximo_periodo(2025, 12) == (2026, 1)
+    assert proximo_periodo(2025, 7) == (2025, 8)
+
+
+def test_entradas_do_proximo_mes_seguem_as_regras_do_treinamento(painel):
+    # Sem dezembro/2025, o "próximo mês" é dezembro/2025, que já existe na base:
+    # as características montadas devem ser idênticas às do pipeline.
+    sem_dezembro = painel[~((painel["ano"] == 2025) & (painel["mes"] == 12))]
+    entradas = montar_entradas_proximo_mes(sem_dezembro).set_index("municipio").sort_index()
+    esperado = (
+        painel[(painel["ano"] == 2025) & (painel["mes"] == 12)]
+        .set_index("municipio")[entradas.columns]
+        .sort_index()
+    )
+    pd.testing.assert_frame_equal(entradas, esperado, check_dtype=False)
+
+
+def test_previsao_de_janeiro_de_2026(modelo, painel, features):
+    previsoes = prever_proximo_mes(modelo, painel, features)
+    assert len(previsoes) == 78
+    assert set(zip(previsoes["ano"], previsoes["mes"])) == {(2026, 1)}
+    assert previsoes["taxa_prevista"].between(0, 400).all()

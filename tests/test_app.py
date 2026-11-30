@@ -23,7 +23,7 @@ def metricas(at):
 
 def test_app_inicia_sem_erros(app):
     assert not app.exception
-    assert len(app.tabs) == 3
+    assert len(app.tabs) == 4
 
 
 def test_visao_geral_mostra_indicadores(app):
@@ -42,3 +42,13 @@ def test_consulta_de_predicao_mantenopolis_agosto(app):
     assert valores["Taxa prevista / 100 mil"] == "50,19"
     assert valores["Taxa observada / 100 mil"] == "327,47"
     assert valores["Diferença absoluta"] == "277,28"
+
+
+def test_previsao_do_proximo_mes_mantenopolis(app):
+    # Critério de aceite (US03): estimativa para o mês seguinte ao último período
+    app.selectbox(key="municipio_proximo_mes").select("MANTENOPOLIS").run()
+    assert not app.exception
+
+    valores = metricas(app)
+    assert valores["Taxa prevista (janeiro/2026)"] == "91,74"
+    assert valores["Taxa do último mês observado"] == "76,16"
