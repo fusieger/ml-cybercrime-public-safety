@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import sys
 
 import joblib
 import pandas as pd
@@ -23,29 +24,20 @@ st.set_page_config(
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+# Permite importar o pacote src/ a partir da raiz do repositório
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.predicao import (  # noqa: E402
+    NOMES_MESES,
+    formatar_numero,
+    nome_mes,
+    prever_linha as prever_com_modelo,
+)
+
 DATA_PATH = PROJECT_ROOT / "data" / "processed" / "modelagem" / "painel_municipal_mensal.csv"
 MODEL_PATH = PROJECT_ROOT / "models" / "random_forest.joblib"
 FEATURES_PATH = PROJECT_ROOT / "models" / "features_modelo.json"
-
-
-# ============================================================
-# CONSTANTES DE INTERFACE
-# ============================================================
-
-NOMES_MESES = {
-    1: "Janeiro",
-    2: "Fevereiro",
-    3: "Março",
-    4: "Abril",
-    5: "Maio",
-    6: "Junho",
-    7: "Julho",
-    8: "Agosto",
-    9: "Setembro",
-    10: "Outubro",
-    11: "Novembro",
-    12: "Dezembro"
-}
 
 
 # ============================================================
@@ -114,52 +106,8 @@ features_modelo = carregar_features()
 # FUNÇÕES AUXILIARES
 # ============================================================
 
-def preparar_entrada_modelo(linha):
-    entrada = pd.DataFrame(
-        0.0,
-        index=[0],
-        columns=features_modelo
-    )
-
-    colunas_numericas = [
-        "mes",
-        "populacao",
-        "taxa_lag_1",
-        "taxa_lag_2",
-        "taxa_lag_3",
-        "media_movel_3m",
-        "media_movel_6m"
-    ]
-
-    for coluna in colunas_numericas:
-        if coluna in entrada.columns:
-            entrada.loc[0, coluna] = linha[coluna]
-
-    coluna_municipio = f"municipio_{linha['municipio']}"
-
-    if coluna_municipio in entrada.columns:
-        entrada.loc[0, coluna_municipio] = 1.0
-
-    return entrada
-
-
 def prever_linha(linha):
-    entrada = preparar_entrada_modelo(linha)
-    previsao = modelo.predict(entrada)[0]
-    return float(previsao)
-
-
-def formatar_numero(valor, casas=2):
-    return (
-        f"{valor:,.{casas}f}"
-        .replace(",", "X")
-        .replace(".", ",")
-        .replace("X", ".")
-    )
-
-
-def nome_mes(numero):
-    return NOMES_MESES.get(int(numero), str(numero))
+    return prever_com_modelo(modelo, linha, features_modelo)
 
 
 # ============================================================
