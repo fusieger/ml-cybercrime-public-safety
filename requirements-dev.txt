@@ -1,2 +1,7 @@
+# Dependências para testes, notebook e figuras.
+# Versões do ambiente em que o notebook foi executado (Google Colab, Python 3.13).
 -r requirements.txt
 pytest>=8.0
+xgboost==3.4.1
+matplotlib==3.10.0
+seaborn==0.13.2
